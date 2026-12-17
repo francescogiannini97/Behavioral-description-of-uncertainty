@@ -23,9 +23,10 @@ Python >= 3.10 with NumPy, SciPy and Matplotlib:
 python -m pip install -r requirements.txt
 ```
 
-Tested with Python 3.12, NumPy 2.5.2, SciPy 1.18.1, Matplotlib 3.11.1. If LaTeX with
-`mathrsfs` is installed, the figures are typeset with `usetex`; otherwise with Matplotlib's
-mathtext and STIX fonts.
+Tested with Python 3.12, NumPy 2.5.2, SciPy 1.18.1, Matplotlib 3.11.1. By default the
+figures are typeset with Matplotlib's mathtext and STIX fonts, so no LaTeX installation is
+needed. With `--usetex` they are typeset with LaTeX, which requires `latex`, `mathrsfs` and
+`cm-super`; if LaTeX rendering fails, the figures fall back to mathtext with a warning.
 
 ## Usage
 
@@ -43,7 +44,8 @@ summary to `out/summary_<exp>.txt`; only the full run writes `out/summary.txt`.
 
 Options: `--replot` (figures, tables and `numbers.txt` from the CSV files, no simulation);
 `--oracle` (E1, also plot `||F0||/s_d0`); `--direction column` (with `--exp dir`, a variant
-of the direction figure saved as `fig_directions_column.pdf`); `--eta VALUE` (override `eta*`).
+of the direction figure saved as `fig_directions_column.pdf`); `--eta VALUE` (override `eta*`);
+`--usetex` (typeset the figures with LaTeX, see Requirements).
 
 ## Outputs (`out/`)
 
