@@ -1,0 +1,5 @@
+# Python >= 3.10. Tested with numpy 2.5.2, scipy 1.18.1, matplotlib 3.11.1;
+# the lower bounds below are not tested.
+numpy>=1.24,<3
+scipy>=1.10,<2
+matplotlib>=3.8,<4
