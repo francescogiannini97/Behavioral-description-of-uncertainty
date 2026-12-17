@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import shutil
-import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -347,9 +345,9 @@ def snr_map(e1: dict):
     return eta_to_snr, snr_to_eta
 
 
-def plot_gap(args) -> None:
+def plot_gap(args, usetex: bool = False) -> None:
     """fig_gap_vs_noise.pdf from e1_gap_vs_noise.csv."""
-    plt = setup_mpl()
+    plt = setup_mpl(usetex)
     from matplotlib.lines import Line2D
     from matplotlib.ticker import FixedLocator, NullLocator, FormatStrFormatter
     e1 = read_csv(OUT / "e1_gap_vs_noise.csv")
@@ -451,9 +449,9 @@ def exp_dir(system, wd0, eta_star: float) -> None:
     add_section(lines)
 
 
-def plot_dir(args) -> None:
+def plot_dir(args, usetex: bool = False) -> None:
     """fig_directions.pdf (or fig_directions_column.pdf) from e2_directions.csv."""
-    plt = setup_mpl()
+    plt = setup_mpl(usetex)
     e2 = read_csv(OUT / "e2_directions.csv")
     idx = np.arange(1, d0 + 1)
     fig, ax = plt.subplots(figsize=FIGSIZE, layout="constrained")
@@ -815,19 +813,11 @@ def write_numbers() -> None:
 # ---------------------------------------------------------------- plotting setup
 
 
-def setup_mpl():
-    """IEEE single-column style; usetex if LaTeX with mathrsfs is available."""
+def setup_mpl(usetex: bool = False):
+    """IEEE single-column style: mathtext with STIX fonts, or LaTeX if usetex is True."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    usetex = False
-    if shutil.which("latex") and shutil.which("kpsewhich"):
-        try:
-            found = subprocess.run(["kpsewhich", "mathrsfs.sty"], capture_output=True,
-                                   text=True)
-            usetex = bool(found.stdout.strip())
-        except OSError:
-            usetex = False
     rc = {"font.size": 8, "axes.labelsize": 8, "legend.fontsize": 7, "xtick.labelsize": 7,
           "ytick.labelsize": 7, "pdf.fonttype": 42, "ps.fonttype": 42,
           "axes.linewidth": 0.6, "xtick.major.width": 0.5, "ytick.major.width": 0.5,
@@ -838,12 +828,29 @@ def setup_mpl():
     else:
         rc.update({"text.usetex": False, "mathtext.fontset": "stix",
                    "font.family": "serif", "font.serif": ["STIXGeneral"]})
-        if not getattr(setup_mpl, "_warned", False):
-            print("  [plot] no LaTeX with mathrsfs found: mathtext (STIX fonts) is used; "
-                  "\\mathscr is rendered by the STIX script font")
-            setup_mpl._warned = True
     plt.rcParams.update(rc)
     return plt
+
+
+def make_figure(plot_fn, args) -> None:
+    """Draw one figure; with --usetex, fall back to mathtext if LaTeX rendering fails."""
+    if args.usetex:
+        checks_before = dict(CHECKS)                 # a failed attempt must not count twice
+        try:
+            plot_fn(args, usetex=True)
+            return
+        except SanityError:
+            raise
+        except Exception as err:                     # e.g. latex, dvipng or a font missing
+            import matplotlib.pyplot as plt
+            plt.close("all")
+            CHECKS.clear()
+            CHECKS.update(checks_before)
+            reason = (str(err).strip().splitlines() or [""])[0][:120]
+            print(f"  [plot] WARNING: usetex rendering failed ({type(err).__name__}: "
+                  f"{reason}); falling back to mathtext for all figures", file=sys.stderr)
+            args.usetex = False
+    plot_fn(args, usetex=False)
 
 # ---------------------------------------------------------------- main
 
@@ -875,6 +882,9 @@ def main() -> None:
     parser.add_argument("--oracle", action="store_true", help="E1: also plot ||F0||/s_d0")
     parser.add_argument("--direction", choices=["graph", "column"], default="graph",
                         help="E2 figure variant (column only with --exp dir)")
+    parser.add_argument("--usetex", action="store_true",
+                        help="typeset figures with LaTeX (needs latex, mathrsfs, cm-super); "
+                             "falls back to mathtext if rendering fails")
     args = parser.parse_args()
     OUT.mkdir(exist_ok=True)
     exps = ["gap", "dir", "fault", "many"] if args.exp == "all" else [args.exp]
@@ -882,9 +892,9 @@ def main() -> None:
         args.direction = "graph"                 # column variant only with --exp dir
     if args.replot:
         if "gap" in exps and (OUT / "e1_gap_vs_noise.csv").exists():
-            plot_gap(args)
+            make_figure(plot_gap, args)
         if "dir" in exps and (OUT / "e2_directions.csv").exists():
-            plot_dir(args)
+            make_figure(plot_dir, args)
         if "fault" in exps and (OUT / "e3_fault.csv").exists():
             table_fault()
         if args.exp == "all" and all((OUT / f).exists() for f in
@@ -898,18 +908,18 @@ def main() -> None:
     eta_star = args.eta
     if "gap" in exps:
         exp_gap(system, wd0)
-        plot_gap(args)
+        make_figure(plot_gap, args)
     if eta_star is None and set(exps) & {"dir", "fault", "many"}:
         path = OUT / "e1_gap_vs_noise.csv"
         if not path.exists():
             exp_gap(system, wd0)
-            plot_gap(args)
+            make_figure(plot_gap, args)
         eta_star = find_eta_star(read_csv(path))
     if eta_star is not None:
         print(f"eta* = {eta_star:.4g}" + (" (from --eta)" if args.eta else ""))
     if "dir" in exps:
         exp_dir(system, wd0, eta_star)
-        plot_dir(args)
+        make_figure(plot_dir, args)
     if "fault" in exps:
         exp_fault(system, wd0, eta_star)
         table_fault()
